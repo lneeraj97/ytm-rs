@@ -499,13 +499,16 @@ fn moved_since(at: Pos2, now: Pos2) -> bool {
 }
 
 /// What the Up next list shows, to start it at the top when that changes: the song
-/// playing, and the queue's length, next song and last song. A queue replaced or
-/// reshuffled at the same place changes one of them.
+/// playing, the queue's length and every song after it. Any reorder or replacement of
+/// the songs to come changes it.
 fn up_next_key(index: Option<usize>, len: usize, id: impl Fn(usize) -> Option<u64>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     let start = index.map_or(0, |i| i + 1);
-    (index, len, index.and_then(&id), id(start), len.checked_sub(1).and_then(&id)).hash(&mut h);
+    (index, len, index.and_then(&id)).hash(&mut h);
+    for i in start..len {
+        id(i).hash(&mut h);
+    }
     h.finish()
 }
 
@@ -3254,6 +3257,12 @@ mod tests {
         assert_ne!(key(Some(1), &queue), key(Some(1), &[1, 2, 3, 4, 5, 6]));
         // On the last song the list is empty, and a song joining after it still counts.
         assert_ne!(key(Some(4), &queue), key(Some(4), &[1, 2, 3, 4, 5, 6]));
+        // Two songs in the middle swapped: first, next and last stay the same.
+        assert_ne!(key(Some(0), &[1, 2, 3, 4, 5, 6]), key(Some(0), &[1, 2, 4, 3, 5, 6]));
+        // One song in the middle replaced by another.
+        assert_ne!(key(Some(0), &[1, 2, 3, 4, 5, 6]), key(Some(0), &[1, 2, 3, 9, 5, 6]));
+        // Songs already played don't count.
+        assert_eq!(key(Some(2), &[1, 2, 3, 4, 5]), key(Some(2), &[2, 1, 3, 4, 5]));
         assert_ne!(key(None, &[]), key(None, &[1]));
     }
 
